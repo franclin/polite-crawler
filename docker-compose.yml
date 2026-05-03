@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  # PHP Application
+  app:
+    build: .
+    container_name: polite-crawler-app
+    volumes:
+      - .:/app
+      - composer-cache:/root/.composer/cache
+    environment:
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_NAME=crawler_db
+      - DB_USER=crawler
+      - DB_PASSWORD=crawler123
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - crawler-network
+    stdin_open: true
+    tty: true
+
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: polite-crawler-mysql
+    environment:
+      - MYSQL_DATABASE=crawler_db
+      - MYSQL_USER=crawler
+      - MYSQL_PASSWORD=crawler123
+      - MYSQL_ROOT_PASSWORD=root123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - crawler-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: polite-crawler-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - crawler-network
+
+  # Optional: phpMyAdmin for database management
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: polite-crawler-phpmyadmin
+    environment:
+      - PMA_HOST=mysql
+      - PMA_PORT=3306
+      - PMA_ARBITRARY=1
+    ports:
+      - "8080:80"
+    depends_on:
+      - mysql
+    networks:
+      - crawler-network
+
+networks:
+  crawler-network:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  redis-data:
+  composer-cache:
